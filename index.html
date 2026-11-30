@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetWatch - Network Device & Telemetry Scanner</title>
+<style>
+:root {
+  --bg: #0b1020;
+  --bg2: #11172d;
+  --card: #161d38;
+  --card2: #1c2444;
+  --border: #2a3358;
+  --text: #e6e9f2;
+  --muted: #8b93b0;
+  --accent: #5b8def;
+  --accent2: #7c5cff;
+  --ok: #3ddc97;
+  --warn: #ffbf47;
+  --danger: #ff5d6c;
+  --info: #4dd0e1;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: radial-gradient(1200px 600px at 10% -10%, #1a2347 0%, var(--bg) 60%);
+  color: var(--text); min-height: 100vh;
+}
+header {
+  padding: 20px 28px; display: flex; align-items: center; gap: 16px;
+  border-bottom: 1px solid var(--border); background: rgba(17,23,45,0.7);
+  backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 50;
+}
+header h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+header .sub { color: var(--muted); font-size: 13px; }
+.pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
+  background: var(--card2); border:1px solid var(--border); border-radius:999px;
+  font-size: 12px; color: var(--muted); }
+.dot { width:8px; height:8px; border-radius:50%; background: var(--ok); box-shadow:0 0 8px var(--ok); }
+.dot.warn { background: var(--warn); box-shadow:0 0 8px var(--warn); }
+.dot.off { background: var(--danger); box-shadow:0 0 8px var(--danger); }
+main { padding: 24px 28px; max-width: 1500px; margin: 0 auto; }
+.grid { display: grid; gap: 16px; }
+.grid-4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1100px){ .grid-4 { grid-template-columns: repeat(2,1fr);} }
+@media (max-width: 600px){ .grid-4 { grid-template-columns: 1fr;} }
+.card {
+  background: linear-gradient(180deg, var(--card) 0%, var(--bg2) 100%);
+  border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.25);
+}
+.card h3 { margin: 0 0 12px 0; font-size: 14px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .8px; font-weight: 600; }
+.stat { font-size: 30px; font-weight: 700; }
+.stat small { font-size: 13px; color: var(--muted); font-weight: 400; display:block; margin-top:4px; }
+.btn {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #fff; border: none; padding: 10px 18px; border-radius: 10px;
+  font-weight: 600; cursor: pointer; font-size: 14px; transition: transform .1s, opacity .2s;
+}
+.btn:hover { transform: translateY(-1px); opacity: .95; }
+.btn:disabled { opacity: .5; cursor: not-allowed; transform:none; }
+.btn.ghost { background: var(--card2); border:1px solid var(--border); color: var(--text); }
+.btn.danger { background: linear-gradient(135deg, var(--danger), #ff8a65); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.progress-wrap { background: var(--card2); border:1px solid var(--border); border-radius: 999px;
+  height: 10px; overflow: hidden; margin: 10px 0; }
+.progress { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
+  width: 0%; transition: width .3s; }
+.phase { font-size: 12px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing:.6px; }
+tr:hover td { background: rgba(91,141,239,.06); }
+.tag { display:inline-block; padding:2px 8px; border-radius:6px; font-size:11px;
+  background: var(--card2); border:1px solid var(--border); color: var(--muted); margin:1px; }
+.tag.open { background: rgba(61,220,151,.12); color: var(--ok); border-color: rgba(61,220,151,.3); }
+.tag.closed { color: var(--muted); }
+.tag.warn { background: rgba(255,191,71,.12); color: var(--warn); border-color: rgba(255,191,71,.3); }
+.tag.danger { background: rgba(255,93,108,.12); color: var(--danger); border-color: rgba(255,93,108,.3); }
+.tag.info { background: rgba(77,208,225,.12); color: var(--info); border-color: rgba(77,208,225,.3); }
+.device-card {
+  background: var(--card); border:1px solid var(--border); border-radius: 14px;
+  padding: 16px; transition: transform .15s, border-color .15s;
+}
+.device-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.device-card .ip { font-size: 18px; font-weight: 700; font-family: monospace; }
+.device-card .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.device-card .ports { margin-top: 10px; display:flex; flex-wrap:wrap; gap:4px; }
+.section { margin-top: 24px; }
+.modal-backdrop {
+  position: fixed; inset:0; background: rgba(0,0,0,.6); backdrop-filter: blur(4px);
+  display:none; align-items:center; justify-content:center; z-index:100; padding:20px;
+}
+.modal-backdrop.show { display:flex; }
+.modal { background: var(--bg2); border:1px solid var(--border); border-radius:16px;
+  max-width: 900px; width:100%; max-height: 85vh; overflow:auto; padding:24px; }
+.modal h2 { margin:0 0 16px 0; }
+.close { float:right; cursor:pointer; color: var(--muted); font-size:22px; }
+.kv { display:grid; grid-template-columns: 140px 1fr; gap:6px 12px; font-size:13px; margin:8px 0; }
+.kv .k { color: var(--muted); }
+.kv .v { font-family: monospace; word-break: break-all; }
+pre { background: var(--card); border:1px solid var(--border); border-radius:8px;
+  padding:10px; font-size:11px; overflow:auto; max-height:240px; white-space: pre-wrap;
+  word-break: break-word; }
+.tabs { display:flex; gap:6px; border-bottom:1px solid var(--border); margin-bottom:12px; }
+.tab { padding:8px 14px; cursor:pointer; color: var(--muted); border-bottom:2px solid transparent; font-size:13px; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tabpane { display:none; }
+.tabpane.active { display:block; }
+.spinner { display:inline-block; width:14px; height:14px; border:2px solid var(--border);
+  border-top-color: var(--accent); border-radius:50%; animation: spin 1s linear infinite; vertical-align:middle; }
+@keyframes spin { to { transform: rotate(360deg);} }
+.empty { text-align:center; color: var(--muted); padding:40px 20px; }
+.search { background: var(--card2); border:1px solid var(--border); color: var(--text);
+  padding:8px 12px; border-radius:8px; font-size:13px; min-width:220px; }
+footer { text-align:center; color: var(--muted); font-size:12px; padding:24px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NetWatch</h1>
+    <div class="sub">Network device discovery & telemetry inspector</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="pill"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></div>
+  <div class="pill" id="netPill">—</div>
+  <button class="btn" id="scanBtn">Scan Network</button>
+  <button class="btn ghost" id="stopBtn" disabled>Stop</button>
+</header>
+
+<main>
+  <div class="grid grid-4" id="statsRow">
+    <div class="card"><h3>Devices Found</h3><div class="stat" id="statDevices">0</div></div>
+    <div class="card"><h3>Open Ports</h3><div class="stat" id="statPorts">0</div></div>
+    <div class="card"><h3>SSDP / UPnP</h3><div class="stat" id="statSsdp">0</div></div>
+    <div class="card"><h3>mDNS / Bonjour</h3><div class="stat" id="statMdns">0</div></div>
+  </div>
+
+  <div class="card section" id="scanCard">
+    <h3>Scan Progress</h3>
+    <div class="row">
+      <span class="phase" id="phaseText">idle</span>
+      <span style="flex:1"></span>
+      <span class="phase" id="progressText">0 / 0</span>
+    </div>
+    <div class="progress-wrap"><div class="progress" id="progressBar"></div></div>
+    <div class="row" style="margin-top:8px;">
+      <input class="search" id="searchBox" placeholder="Filter devices (ip, name, vendor, port)…">
+      <select id="sortSel" class="search" style="min-width:140px;">
+        <option value="ip">Sort by IP</option>
+        <option value="name">Sort by name</option>
+        <option value="vendor">Sort by vendor</option>
+        <option value="ports">Sort by ports</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="row" style="margin-bottom:12px;">
+      <h2 style="margin:0; font-size:18px;">Discovered Devices</h2>
+      <span style="flex:1"></span>
+      <span class="phase" id="devCount"></span>
+    </div>
+    <div id="deviceGrid" class="grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));"></div>
+    <div id="emptyDevices" class="empty" style="display:none;">
+      <div style="font-size:40px; margin-bottom:10px;">📡</div>
+      No devices yet. Click <b>Scan Network</b> to discover hosts on your LAN.
+    </div>
+  </div>
+
+  <div class="section card">
+    <h3>ARP Table (kernel neighbors)</h3>
+    <div style="overflow:auto;">
+      <table id="arpTable">
+        <thead><tr><th>IP</th><th>MAC</th><th>Vendor</th><th>Hostname</th><th>Device</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section card">
+    <h3>SSDP / UPnP Devices</h3>
+    <div style="overflow:auto;">
+      <table id="ssdpTable">
+        <thead><tr><th>IP</th><th>Server</th><th>ST</th><th>Location</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section card">
+    <h3>mDNS / Bonjour</h3>
+    <div style="overflow:auto;">
+      <table id="mdnsTable">
+        <thead><tr><th>IP</th><th>Info</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section card">
+    <h3>Network Interfaces</h3>
+    <div style="overflow:auto;">
+      <table id="ifaceTable">
+        <thead><tr><th>Interface</th><th>RX bytes</th><th>RX pkts</th><th>TX bytes</th><th>TX pkts</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <span class="close" id="modalClose">&times;</span>
+    <h2 id="modalTitle">Device</h2>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<footer>NetWatch — runs locally. Scans your LAN via TCP connect + ARP + SSDP + mDNS. No data leaves your machine.</footer>
+
+<script>
+const API = "";
+let scanId = null;
+let scanTimer = null;
+let devices = [];
+let currentDevice = null;
+
+async function j(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(r.status); return r.json(); }
+
+async function loadNetwork(){
+  try {
+    const n = await j("/api/network");
+    document.getElementById("netPill").textContent = `${n.localIp}  ${n.subnet}`;
+    document.getElementById("connDot").className = "dot";
+    document.getElementById("connText").textContent = "online";
+  } catch(e){
+    document.getElementById("connDot").className = "dot off";
+    document.getElementById("connText").textContent = "backend offline";
+  }
+}
+
+async function loadArp(){
+  try {
+    const d = await j("/api/arp");
+    const tb = document.querySelector("#arpTable tbody");
+    tb.innerHTML = "";
+    d.entries.forEach(e => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${e.ip}</td><td style="font-family:monospace">${e.mac}</td><td>${e.vendor||"Unknown"}</td><td>${e.hostname||"—"}</td><td>${e.device||""}</td>`;
+      tb.appendChild(tr);
+    });
+  } catch(e){}
+}
+
+async function loadIfaces(){
+  try {
+    const d = await j("/api/interfaces");
+    const tb = document.querySelector("#ifaceTable tbody");
+    tb.innerHTML = "";
+    d.interfaces.forEach(i => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${i.name}</td><td>${i.rxBytes.toLocaleString()}</td><td>${i.rxPackets.toLocaleString()}</td><td>${i.txBytes.toLocaleString()}</td><td>${i.txPackets.toLocaleString()}</td>`;
+      tb.appendChild(tr);
+    });
+  } catch(e){}
+}
+
+function renderDevices(){
+  const grid = document.getElementById("deviceGrid");
+  const empty = document.getElementById("emptyDevices");
+  const q = document.getElementById("searchBox").value.toLowerCase();
+  const sort = document.getElementById("sortSel").value;
+  let list = devices.filter(d => {
+    if(!q) return true;
+    const hay = [d.ip, d.hostname, d.vendor, d.mac, (d.openPorts||[]).join(",")].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  if(sort === "ip") list.sort((a,b)=> ipNum(a.ip)-ipNum(b.ip));
+  else if(sort === "name") list.sort((a,b)=> (a.hostname||a.ip).localeCompare(b.hostname||b.ip));
+  else if(sort === "vendor") list.sort((a,b)=> (a.vendor||"").localeCompare(b.vendor||""));
+  else if(sort === "ports") list.sort((a,b)=> (b.openPorts||[]).length - (a.openPorts||[]).length);
+  grid.innerHTML = "";
+  if(list.length === 0){
+    empty.style.display = "block";
+    if(devices.length === 0){
+      empty.innerHTML = '<div style="font-size:40px;margin-bottom:10px;">📡</div>No devices yet. Click <b>Scan Network</b> to discover hosts on your LAN.';
+    } else {
+      empty.innerHTML = '<div style="font-size:40px;margin-bottom:10px;">🔍</div>No devices match filter.';
+    }
+    return;
+  }
+  empty.style.display = "none";
+  empty.style.display = "none";
+  list.forEach(d => {
+    const card = document.createElement("div");
+    card.className = "device-card";
+    const ports = (d.openPorts||[]).map(p => `<span class="tag open">${p}</span>`).join("");
+    const tel = (d.telemetry||[]).length;
+    card.innerHTML = `
+      <div class="row" style="justify-content:space-between;">
+        <div class="ip">${d.ip}</div>
+        <span class="tag ${d.alive?'open':'danger'}">${d.alive?'alive':'?'} </span>
+      </div>
+      <div class="meta">${d.hostname || "no reverse DNS"} · ${d.vendor || "Unknown vendor"}</div>
+      <div class="meta" style="color:var(--accent);">${d.deviceType || "Unknown"}</div>
+      <div class="meta" style="font-family:monospace; font-size:11px;">${d.mac || "—"}</div>
+      <div class="ports">${ports || '<span class="tag">no open ports</span>'}</div>
+      <div class="row" style="margin-top:10px; gap:6px;">
+        <span class="tag info">${(d.openPorts||[]).length} ports</span>
+        <span class="tag ${tel?'warn':'closed'}">${tel} telemetry</span>
+        <span style="flex:1"></span>
+        <button class="btn ghost" style="padding:4px 10px; font-size:12px;" data-ip="${d.ip}">Inspect</button>
+      </div>`;
+    card.querySelector("button").addEventListener("click", ()=> openDevice(d.ip));
+    grid.appendChild(card);
+  });
+  document.getElementById("devCount").textContent = `${list.length} of ${devices.length} devices`;
+}
+
+function ipNum(ip){ return (ip||"").split(".").reduce((a,b)=>a*256+ (+b||0),0); }
+
+async function startScan(){
+  const btn = document.getElementById("scanBtn");
+  btn.disabled = true;
+  document.getElementById("stopBtn").disabled = false;
+  devices = [];
+  renderDevices();
+  updateStats();
+  try {
+    const d = await j("/api/scan/start", {method:"POST"});
+    scanId = d.scanId;
+    if(scanTimer) clearInterval(scanTimer);
+    scanTimer = setInterval(pollScan, 1000);
+  } catch(e){
+    alert("Failed to start scan: "+e.message);
+    btn.disabled = false;
+  }
+}
+
+async function pollScan(){
+  if(!scanId) return;
+  try {
+    const p = await j("/api/scan/progress?scanId="+scanId);
+    document.getElementById("phaseText").textContent = p.phase + (p.running? "…" : " ✓");
+    document.getElementById("progressText").textContent = `${p.scanned} / ${p.total}  (${p.progress}%)`;
+    document.getElementById("progressBar").style.width = p.progress + "%";
+    // fetch partial results
+    const r = await j("/api/scan/results?scanId="+scanId);
+    devices = r.found || [];
+    renderDevices();
+    updateStats();
+    // ssdp/mdns/arp
+    renderSsdp(r.ssdp||[]);
+    renderMdns(r.mdns||[]);
+    if(r.arp && r.arp.length) renderArp(r.arp);
+    if(!p.running){
+      clearInterval(scanTimer); scanTimer = null;
+      document.getElementById("scanBtn").disabled = false;
+      document.getElementById("stopBtn").disabled = true;
+      loadArp(); loadIfaces();
+    }
+  } catch(e){ console.error(e); }
+}
+
+function updateStats(){
+  document.getElementById("statDevices").textContent = devices.length;
+  const ports = devices.reduce((a,d)=>a+(d.openPorts||[]).length,0);
+  document.getElementById("statPorts").textContent = ports;
+}
+
+function renderArp(list){
+  const tb = document.querySelector("#arpTable tbody");
+  tb.innerHTML = "";
+  list.forEach(e => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${e.ip}</td><td style="font-family:monospace">${e.mac}</td><td>${e.vendor||"Unknown"}</td><td>${e.hostname||"—"}</td><td>${e.device||""}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function renderSsdp(list){
+  document.getElementById("statSsdp").textContent = list.length;
+  const tb = document.querySelector("#ssdpTable tbody");
+  tb.innerHTML = "";
+  list.forEach(d => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${d.ip}</td><td>${d.server||"—"}</td><td>${d.st||"—"}</td><td style="font-size:11px; word-break:break-all;">${d.location||"—"}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function renderMdns(list){
+  document.getElementById("statMdns").textContent = list.length;
+  const tb = document.querySelector("#mdnsTable tbody");
+  tb.innerHTML = "";
+  list.forEach(d => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${d.ip}</td><td style="font-size:11px;">${(d.info||"").slice(0,200)}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+async function openDevice(ip){
+  const d = devices.find(x=>x.ip===ip);
+  currentDevice = d;
+  document.getElementById("modalTitle").textContent = `${ip}  ${d && d.hostname ? "· "+d.hostname : ""}`;
+  const body = document.getElementById("modalBody");
+  body.innerHTML = `<div style="text-align:center; padding:30px;"><span class="spinner"></span> Loading deep scan…</div>`;
+  document.getElementById("modal").classList.add("show");
+  // deep scan (port + telemetry) - use cached if present else fetch
+  try {
+    const fresh = await j("/api/host?ip="+ip);
+    // merge
+    if(d){ Object.assign(d, fresh); }
+    renderDeviceModal(fresh);
+    renderDevices();
+  } catch(e){
+    body.innerHTML = `<div style="color:var(--danger)">Error: ${e.message}</div>`;
+  }
+}
+
+function renderDeviceModal(d){
+  const body = document.getElementById("modalBody");
+  const ports = (d.openPorts||[]).map(p => {
+    const name = portName(p);
+    return `<span class="tag open">${p} ${name}</span>`;
+  }).join(" ");
+  const telemetry = (d.telemetry||[]).map(t => `
+    <div style="margin-bottom:12px; padding:10px; background:var(--card); border:1px solid var(--border); border-radius:8px;">
+      <div class="row" style="margin-bottom:6px;">
+        <span class="tag info">:${t.port}</span>
+        <span class="tag ${t.status>=200&&t.status<300?'open':(t.status>=300&&t.status<400?'warn':'danger')}">HTTP ${t.status}</span>
+        <code style="font-size:12px;">${t.path}</code>
+        <span style="flex:1"></span>
+        <span style="color:var(--muted); font-size:11px;">${t.contentType||""} ${t.size?"· "+t.size+"b":""}</span>
+      </div>
+      ${t.title ? `<div style="font-weight:600; margin-bottom:4px;">${esc(t.title)}</div>` : ""}
+      ${t.snippet ? `<pre>${esc(t.snippet)}</pre>` : ""}
+    </div>`).join("");
+  const banners = Object.entries(d.banners||{}).map(([port,b]) => `
+    <div style="margin-bottom:8px; padding:8px; background:var(--card); border-radius:8px;">
+      <span class="tag open">${port}</span> <span style="color:var(--muted); font-size:12px;">${b.service||""}</span>
+      <pre style="margin-top:6px;">${esc(b.banner||b.error||"")}</pre>
+    </div>`).join("");
+  const httpExtra = (d.http||[]).filter(h=>h.status!==null).map(h=>`
+    <div style="margin-bottom:8px; padding:8px; background:var(--card); border-radius:8px;">
+      <span class="tag info">:${h.port}</span> <span class="tag ${h.status>=200&&h.status<300?'open':(h.status>=300&&h.status<400?'warn':'danger')}">HTTP ${h.status}</span> <code>${h.path}</code>
+      ${h.title?`<div style="font-weight:600; margin-top:4px;">${esc(h.title)}</div>`:""}
+      ${h.snippet?`<pre style="margin-top:4px;">${esc(h.snippet)}</pre>`:""}
+    </div>`).join("");
+  body.innerHTML = `
+    <div class="tabs">
+      <div class="tab active" data-tab="overview">Overview</div>
+      <div class="tab" data-tab="ports">Ports (${(d.openPorts||[]).length})</div>
+      <div class="tab" data-tab="telemetry">Telemetry (${(d.telemetry||[]).length})</div>
+      <div class="tab" data-tab="http">HTTP (${(d.http||[]).length})</div>
+    </div>
+    <div class="tabpane active" id="tab-overview">
+      <div class="kv">
+        <div class="k">IP</div><div class="v">${d.ip}</div>
+        <div class="k">Hostname</div><div class="v">${d.hostname||"—"}</div>
+        <div class="k">MAC</div><div class="v">${d.mac||"—"}</div>
+        <div class="k">Vendor</div><div class="v">${d.vendor||"Unknown"}</div>
+        <div class="k">Type</div><div class="v">${d.deviceType||"Unknown"}</div>
+        <div class="k">Alive</div><div class="v">${d.alive}</div>
+        <div class="k">Open ports</div><div class="v">${(d.openPorts||[]).join(", ")||"—"}</div>
+      </div>
+      <h3 style="margin-top:14px;">Quick actions</h3>
+      <div class="row">
+        <button class="btn ghost" onclick="probeTelemetry('${d.ip}')">Re-probe telemetry</button>
+        <button class="btn ghost" onclick="window.open('http://${d.ip}','_blank')">Open HTTP</button>
+      </div>
+    </div>
+    <div class="tabpane" id="tab-ports">
+      <div style="margin-bottom:8px;">${ports || '<span class="tag">none</span>'}</div>
+      <h3>Banners</h3>
+      ${banners || '<div class="empty" style="padding:10px;">No banners captured.</div>'}
+    </div>
+    <div class="tabpane" id="tab-telemetry">
+      ${telemetry || '<div class="empty" style="padding:10px;">No telemetry endpoints responded.</div>'}
+    </div>
+    <div class="tabpane" id="tab-http">
+      ${httpExtra || '<div class="empty" style="padding:10px;">No HTTP responses.</div>'}
+    </div>`;
+  // tab switching
+  body.querySelectorAll(".tab").forEach(t => {
+    t.addEventListener("click", () => {
+      body.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+      body.querySelectorAll(".tabpane").forEach(x=>x.classList.remove("active"));
+      t.classList.add("active");
+      document.getElementById("tab-"+t.dataset.tab).classList.add("active");
+    });
+  });
+}
+
+async function probeTelemetry(ip){
+  const d = devices.find(x=>x.ip===ip) || currentDevice;
+  const port = (d && d.openPorts && d.openPorts.find(p=>[80,8080,8000,8008,5000,8009,631,5357].includes(p))) || 80;
+  try {
+    const r = await j(`/api/telemetry?ip=${ip}&port=${port}`);
+    if(d){ d.telemetry = r.probes.filter(x=>x.status!==null && x.status!==404); }
+    renderDeviceModal(d);
+  } catch(e){ alert(e.message); }
+}
+
+function portName(p){
+  const map = {22:"SSH",23:"Telnet",53:"DNS",80:"HTTP",110:"POP3",135:"RPC",139:"NetBIOS",143:"IMAP",
+    443:"HTTPS",445:"SMB",515:"LPD",548:"AFP",554:"RTSP",631:"IPP",993:"IMAPS",995:"POP3S",
+    1433:"MSSQL",1883:"MQTT",3306:"MySQL",3389:"RDP",5000:"UPnP",5357:"WSD",5432:"PG",
+    5683:"CoAP",5900:"VNC",62078:"iOS",8000:"HTTP",8008:"HTTP",8009:"Cast",8080:"HTTP",8081:"HTTP",
+    8443:"HTTPS",8883:"MQTT-TLS",9100:"JetDirect",9000:"HTTP",10000:"Webmin"};
+  return map[p]||"";
+}
+
+function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+document.getElementById("scanBtn").addEventListener("click", startScan);
+document.getElementById("stopBtn").addEventListener("click", ()=>{ if(scanTimer){clearInterval(scanTimer);scanTimer=null;} document.getElementById("scanBtn").disabled=false; document.getElementById("stopBtn").disabled=true; });
+document.getElementById("searchBox").addEventListener("input", renderDevices);
+document.getElementById("sortSel").addEventListener("change", renderDevices);
+document.getElementById("modalClose").addEventListener("click", ()=>document.getElementById("modal").classList.remove("show"));
+document.getElementById("modal").addEventListener("click", e=>{ if(e.target.id==="modal") document.getElementById("modal").classList.remove("show"); });
+
+loadNetwork();
+loadArp();
+loadIfaces();
+setInterval(loadIfaces, 5000);
+</script>
+</body>
+</html>
